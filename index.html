@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>상품 검색기</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#f5f5f3;--card:#fff;--border:#e5e5e3;--border2:#ccc;
+  --t:#1a1a1a;--tm:#888;--td:#bbb;
+  --surface:#fafafa;--surface2:#f0f0ee;
+  --ink:#1a1a1a;--ink-inv:#fff;
+  --green:#16a34a;--green-bg:#f0fdf4;--green-b:#86efac;
+  --red:#dc2626;--red-bg:#fff1f1;--red-b:#fca5a5;
+  --blue:#2563eb;--blue-bg:#eff6ff;--blue-b:#93c5fd;
+  --amber-bg:#fffbeb;--amber-b:#fcd34d;--amber-t:#92400e;
+  --sans:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans KR',sans-serif;
+  --mono:'Courier New',monospace;
+}
+body{background:var(--bg);color:var(--t);font-family:var(--sans);font-size:14px;line-height:1.6;min-height:100vh}
+
+header{background:var(--card);border-bottom:1px solid var(--border);padding:13px 24px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:50}
+header h1{font-size:15px;font-weight:700}
+header .hsub{font-size:12px;color:var(--tm)}
+.update-badge{margin-left:auto;font-size:11px;color:var(--td);font-family:var(--mono)}
+
+.app{max-width:1000px;margin:0 auto;padding:24px 16px 80px}
+
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin-bottom:14px}
+.card-title{font-size:11px;font-weight:700;color:var(--tm);letter-spacing:.07em;text-transform:uppercase;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+.card-title::after{content:'';flex:1;height:1px;background:var(--border)}
+
+input[type="text"]{
+  background:var(--surface);border:1px solid var(--border);border-radius:8px;
+  color:var(--t);font-family:var(--sans);font-size:13px;padding:9px 13px;
+  outline:none;transition:border-color .15s;
+}
+input[type="text"]:focus{border-color:#555;background:var(--card)}
+input[type="text"]::placeholder{color:var(--td)}
+
+.search-row{display:flex;gap:8px}
+.search-row input{flex:1}
+.hint{font-size:11px;color:var(--td);margin-top:7px}
+
+.btn{display:inline-flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--border2);color:var(--t);font-family:var(--sans);font-size:13px;font-weight:500;padding:8px 16px;border-radius:8px;cursor:pointer;transition:all .15s;white-space:nowrap}
+.btn:hover{background:var(--surface2)}
+.btn-primary{background:var(--ink);color:var(--ink-inv);border-color:var(--ink)}
+.btn-primary:hover{background:#333;border-color:#333}
+.btn-sm{padding:5px 12px;font-size:12px}
+.btn-warn{background:var(--amber-bg);color:var(--amber-t);border-color:var(--amber-b)}
+.btn-warn:hover{filter:brightness(.97)}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+
+.divider{display:flex;align-items:center;gap:12px;margin:4px 0 14px;color:var(--td);font-size:11px}
+.divider::before,.divider::after{content:'';flex:1;height:1px;background:var(--border)}
+
+.file-upload-area{
+  border:1.5px dashed var(--border2);border-radius:8px;padding:18px;
+  text-align:center;cursor:pointer;transition:all .15s;position:relative;
+}
+.file-upload-area:hover{border-color:#aaa;background:var(--surface)}
+.file-upload-area input[type="file"]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.file-upload-area p{font-size:13px;color:var(--tm)}
+.file-upload-area p.sub{font-size:11px;color:var(--td);margin-top:3px}
+.file-name{font-size:11px;color:var(--green);margin-top:8px;font-family:var(--mono)}
+.upload-btn-row{display:flex;justify-content:flex-end;margin-top:10px}
+
+.loading{display:none;text-align:center;padding:32px;color:var(--tm);font-size:13px}
+.loading.active{display:block}
+.spinner{width:22px;height:22px;border:2px solid var(--border);border-top-color:var(--ink);border-radius:50%;animation:spin .7s linear infinite;margin:0 auto 10px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.error-msg{background:var(--red-bg);border:1px solid var(--red-b);border-radius:8px;padding:12px 16px;font-size:13px;color:var(--red);display:none;margin-bottom:14px}
+.error-msg.active{display:block}
+
+.results-section{display:none}
+.results-section.active{display:block}
+
+.results-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:10px;flex-wrap:wrap}
+.results-label{font-size:11px;font-weight:700;color:var(--tm);letter-spacing:.07em;text-transform:uppercase;display:flex;align-items:center;gap:8px}
+
+.badge{font-size:11px;font-weight:600;padding:2px 9px;border-radius:99px;font-family:var(--mono)}
+.badge-green{background:var(--green-bg);color:var(--green);border:1px solid var(--green-b)}
+.badge-amber{background:var(--amber-bg);color:var(--amber-t);border:1px solid var(--amber-b)}
+
+.table-wrap{border:1px solid var(--border);border-radius:8px;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+thead th{background:var(--surface);padding:9px 14px;text-align:left;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--tm);border-bottom:1px solid var(--border);white-space:nowrap}
+tbody tr{border-bottom:1px solid var(--border);transition:background .1s}
+tbody tr:last-child{border-bottom:none}
+tbody tr:hover{background:var(--surface)}
+tbody td{padding:10px 14px;vertical-align:middle}
+.code-cell{font-family:var(--mono);font-size:12px;color:var(--blue)}
+.price-cell{font-family:var(--mono);font-size:12px;text-align:right;white-space:nowrap}
+.muted{color:var(--td)}
+
+.source-badge{font-size:10px;font-weight:700;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.source-kclub{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-b)}
+.source-fonec{background:#fdf4ff;color:#7e22ce;border:1px solid #d8b4fe}
+.source-jijin{background:var(--green-bg);color:var(--green);border:1px solid var(--green-b)}
+.source-both{background:#fff7ed;color:#c2410c;border:1px solid #fed7aa}
+
+.unmatched-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.unmatched-item{
+  background:var(--amber-bg);border:1px solid var(--amber-b);border-radius:6px;
+  padding:3px 10px;font-size:12px;color:var(--amber-t);font-family:var(--mono);
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.empty-state{text-align:center;padding:36px;color:var(--td);font-size:13px}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📦 상품 검색기</h1>
+  <span class="hsub">케이클럽 · 포네크 · 직진/스배 통합</span>
+  <span class="update-badge" id="updateTime">로딩 중...</span>
+</header>
+
+<div class="app">
+
+  <div class="card">
+    <div class="card-title">텍스트 검색</div>
+    <div class="search-row">
+      <input type="text" id="textInput" placeholder="상품명 또는 상품코드 입력..." onkeydown="if(event.key==='Enter') textSearch()" />
+      <button class="btn btn-primary" onclick="textSearch()">검색</button>
+    </div>
+    <p class="hint">💡 쉼표로 구분하면 여러 개 동시 검색 &nbsp;예) 가디건, P000BMLU, 니트</p>
+  </div>
+
+  <div class="divider">또는</div>
+
+  <div class="card">
+    <div class="card-title">엑셀 업로드 검색</div>
+    <div class="file-upload-area">
+      <input type="file" accept=".xlsx,.xls" id="fileInput" onchange="handleFile(this)" />
+      <p>📎 엑셀 파일을 클릭하거나 드래그하여 업로드</p>
+      <p class="sub">A열 = 상품코드 &nbsp;·&nbsp; B열 = 상품명 &nbsp;·&nbsp; 2행부터 읽음 &nbsp;·&nbsp; 한 열만 있어도 OK</p>
+    </div>
+    <div class="file-name" id="fileName"></div>
+    <div class="upload-btn-row">
+      <button class="btn btn-primary" id="uploadSearchBtn" onclick="uploadSearch()" disabled>업로드 검색</button>
+    </div>
+  </div>
+
+  <div class="error-msg" id="errorMsg"></div>
+
+  <div class="loading" id="loading">
+    <div class="spinner"></div>
+    검색 중...
+  </div>
+
+  <div class="results-section" id="resultsSection">
+    <div class="card">
+      <div class="results-header">
+        <div class="results-label">
+          검색 결과
+          <span class="badge badge-green" id="matchCount">0건</span>
+        </div>
+        <button class="btn btn-sm" onclick="downloadMatched()">📥 엑셀 다운로드</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>상품명</th>
+              <th>상품코드</th>
+              <th>판매가</th>
+              <th>직진코드</th>
+              <th>스배코드</th>
+              <th>출처</th>
+            </tr>
+          </thead>
+          <tbody id="resultBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" id="unmatchedSection" style="display:none">
+      <div class="results-header">
+        <div class="results-label">
+          미매칭 항목
+          <span class="badge badge-amber" id="unmatchCount">0건</span>
+        </div>
+        <button class="btn btn-sm btn-warn" onclick="downloadUnmatched()">⚠️ 미매칭 목록 다운로드</button>
+      </div>
+      <div class="unmatched-list" id="unmatchedList"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API_KEY = 'AIzaSyAsQRSvrVFlOKFxm_fi-eiryfgkBW379A8';
+const SPREADSHEET_ID = '17Lrvv50uBlXRe-Zy3MuptXOpqWfKlkXmfchxXp7AJSg';
+
+// 시트별 설정
+const SHEET_KCLUB  = { name: '케이클럽',           type: 'kclub',  label: '케이클럽',   badgeClass: 'source-kclub' };
+const SHEET_FONEC  = { name: '포네크',              type: 'fonec',  label: '포네크',     badgeClass: 'source-fonec' };
+const SHEET_JIJIN  = { name: '케이클럽 직진/스배 코드', type: 'jijin',  label: '직진/스배',  badgeClass: 'source-jijin' };
+
+// 데이터 저장소
+// kclub/fonec: { name, code, price }
+// jijin:       { name, jijin, sbae }
+let dataKclub = [], dataFonec = [], dataJijin = [];
+let uploadedKeywords = [], lastMatchedResults = [], lastUnmatchedKeywords = [];
+
+window.onload = () => loadAllData();
+
+async function fetchSheet(sheetName, range) {
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${encodeURIComponent(sheetName+'!'+range)}?key=${API_KEY}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${sheetName} API 오류: ${res.status}`);
+  const data = await res.json();
+  return data.values || [];
+}
+
+async function loadAllData() {
+  try {
+    // 케이클럽: A=코드, B=상품명, C=판매가
+    const rowsKclub = await fetchSheet('케이클럽', 'A:C');
+    dataKclub = [];
+    for (let i = 1; i < rowsKclub.length; i++) {
+      const r = rowsKclub[i];
+      if (!r || (!r[0] && !r[1])) continue;
+      dataKclub.push({ name: (r[1]||'').trim(), code: (r[0]||'').trim(), price: (r[2]||'').trim() });
+    }
+
+    // 포네크: A=코드, B=상품명, C=판매가
+    const rowsFonec = await fetchSheet('포네크', 'A:C');
+    dataFonec = [];
+    for (let i = 1; i < rowsFonec.length; i++) {
+      const r = rowsFonec[i];
+      if (!r || (!r[0] && !r[1])) continue;
+      dataFonec.push({ name: (r[1]||'').trim(), code: (r[0]||'').trim(), price: (r[2]||'').trim() });
+    }
+
+    // 직진/스배: A=직진코드, B=스배코드, C=상품명
+    const rowsJijin = await fetchSheet('케이클럽 직진/스배 코드', 'A:C');
+    dataJijin = [];
+    for (let i = 1; i < rowsJijin.length; i++) {
+      const r = rowsJijin[i];
+      if (!r || !r[2]) continue;
+      dataJijin.push({ name: (r[2]||'').trim(), jijin: (r[0]||'').trim(), sbae: (r[1]||'').trim() });
+    }
+
+    const total = dataKclub.length + dataFonec.length + dataJijin.length;
+    const now = new Date();
+    document.getElementById('updateTime').textContent =
+      `업데이트 ${now.toLocaleTimeString('ko-KR')} · 총 ${total}개`;
+  } catch(e) {
+    showError('데이터 로딩 실패: ' + e.message);
+    document.getElementById('updateTime').textContent = '로딩 실패';
+  }
+}
+
+// 양방향 포함 매칭
+function matches(keyword, target) {
+  if (!keyword || !target) return false;
+  const kl = keyword.toLowerCase();
+  const tl = target.toLowerCase();
+  return tl.includes(kl) || kl.includes(tl);
+}
+
+function searchByKeywords(keywords) {
+  // 결과를 상품명 기준으로 머지
+  // mergedMap: 정규화된상품명 → { name, code, price, jijin, sbae, sources[] }
+  const mergedMap = new Map();
+  const unmatchedSet = new Set();
+
+  for (const kw of keywords) {
+    if (!kw.trim()) continue;
+    let found = false;
+
+    // 케이클럽 검색
+    for (const item of dataKclub) {
+      if (matches(kw, item.code) || matches(kw, item.name)) {
+        found = true;
+        const key = item.name; // 100% 일치 머지 기준
+        if (!mergedMap.has(key)) {
+          mergedMap.set(key, { name: item.name, code: '', price: '', jijin: '', sbae: '', sources: [] });
+        }
+        const m = mergedMap.get(key);
+        if (item.code) m.code = item.code;
+        if (item.price) m.price = item.price;
+        if (!m.sources.includes('케이클럽')) m.sources.push('케이클럽');
+      }
+    }
+
+    // 포네크 검색
+    for (const item of dataFonec) {
+      if (matches(kw, item.code) || matches(kw, item.name)) {
+        found = true;
+        const key = item.name;
+        if (!mergedMap.has(key)) {
+          mergedMap.set(key, { name: item.name, code: '', price: '', jijin: '', sbae: '', sources: [] });
+        }
+        const m = mergedMap.get(key);
+        if (item.code) m.code = item.code;
+        if (item.price) m.price = item.price;
+        if (!m.sources.includes('포네크')) m.sources.push('포네크');
+      }
+    }
+
+    // 직진/스배 검색 (상품명 C열만 검색)
+    for (const item of dataJijin) {
+      if (matches(kw, item.name)) {
+        found = true;
+        const key = item.name;
+        // 100% 일치 머지: 케이클럽/포네크에 동일 상품명이 있으면 합치기
+        if (!mergedMap.has(key)) {
+          mergedMap.set(key, { name: item.name, code: '', price: '', jijin: '', sbae: '', sources: [] });
+        }
+        const m = mergedMap.get(key);
+        if (item.jijin) m.jijin = item.jijin;
+        if (item.sbae) m.sbae = item.sbae;
+        if (!m.sources.includes('직진/스배')) m.sources.push('직진/스배');
+      }
+    }
+
+    if (!found) unmatchedSet.add(kw);
+  }
+
+  return {
+    matched: Array.from(mergedMap.values()),
+    unmatched: Array.from(unmatchedSet),
+  };
+}
+
+function getSourceBadge(sources) {
+  if (sources.length === 1) {
+    const s = sources[0];
+    if (s === '케이클럽') return `<span class="source-badge source-kclub">케이클럽</span>`;
+    if (s === '포네크')   return `<span class="source-badge source-fonec">포네크</span>`;
+    if (s === '직진/스배') return `<span class="source-badge source-jijin">직진/스배</span>`;
+  }
+  return `<span class="source-badge source-both">${sources.join('+')}</span>`;
+}
+
+function fmtPrice(p) {
+  if (!p) return '<span class="muted">-</span>';
+  const n = parseInt(p.toString().replace(/,/g, ''));
+  if (isNaN(n)) return p;
+  return n.toLocaleString('ko-KR') + '원';
+}
+function dash(v) { return v ? esc(v) : '<span class="muted">-</span>'; }
+
+function renderResults(matched, unmatched) {
+  document.getElementById('matchCount').textContent = matched.length + '건';
+  document.getElementById('resultBody').innerHTML = matched.length === 0
+    ? `<tr><td colspan="6"><div class="empty-state">검색 결과가 없습니다.</div></td></tr>`
+    : matched.map(item => `
+        <tr>
+          <td>${esc(item.name)}</td>
+          <td class="code-cell">${dash(item.code)}</td>
+          <td class="price-cell">${fmtPrice(item.price)}</td>
+          <td class="code-cell">${dash(item.jijin)}</td>
+          <td class="code-cell">${dash(item.sbae)}</td>
+          <td>${getSourceBadge(item.sources)}</td>
+        </tr>`).join('');
+
+  const us = document.getElementById('unmatchedSection');
+  if (unmatched.length > 0) {
+    document.getElementById('unmatchCount').textContent = unmatched.length + '건';
+    document.getElementById('unmatchedList').innerHTML =
+      unmatched.map(k => `<span class="unmatched-item" title="${esc(k)}">${esc(k)}</span>`).join('');
+    us.style.display = '';
+  } else {
+    us.style.display = 'none';
+  }
+  document.getElementById('resultsSection').classList.add('active');
+}
+
+function textSearch() {
+  const val = document.getElementById('textInput').value.trim();
+  if (!val) return;
+  if (!dataKclub.length && !dataFonec.length && !dataJijin.length) {
+    showError('데이터 로딩 중입니다. 잠시 후 다시 시도하세요.'); return;
+  }
+  runSearch(val.split(',').map(k => k.trim()).filter(k => k));
+}
+
+function uploadSearch() {
+  if (!uploadedKeywords.length) return;
+  runSearch(uploadedKeywords);
+}
+
+function runSearch(keywords) {
+  hideError(); showLoading(true);
+  setTimeout(() => {
+    const { matched, unmatched } = searchByKeywords(keywords);
+    lastMatchedResults = matched;
+    lastUnmatchedKeywords = unmatched;
+    renderResults(matched, unmatched);
+    showLoading(false);
+  }, 80);
+}
+
+function handleFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const wb = XLSX.read(e.target.result, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { header: 1 });
+      const keywords = [];
+      for (let i = 1; i < rows.length; i++) {
+        const row = rows[i];
+        const a = row[0] != null ? row[0].toString().trim() : '';
+        const b = row[1] != null ? row[1].toString().trim() : '';
+        if (a) keywords.push(a);
+        if (b) keywords.push(b);
+      }
+      uploadedKeywords = [...new Set(keywords.filter(k => k))];
+      document.getElementById('fileName').textContent =
+        `✓ ${file.name} — ${uploadedKeywords.length}개 키워드 추출됨`;
+      document.getElementById('uploadSearchBtn').disabled = false;
+    } catch(e) {
+      showError('엑셀 파일 읽기 실패: ' + e.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function downloadMatched() {
+  if (!lastMatchedResults.length) return;
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,
+    XLSX.utils.aoa_to_sheet([
+      ['상품명', '상품코드', '판매가', '직진코드', '스배코드', '출처'],
+      ...lastMatchedResults.map(i => [
+        i.name, i.code || '-', i.price || '-',
+        i.jijin || '-', i.sbae || '-',
+        i.sources.join('+')
+      ])
+    ]), '검색결과');
+  XLSX.writeFile(wb, `검색결과_${fmtDate()}.xlsx`);
+}
+
+function downloadUnmatched() {
+  if (!lastUnmatchedKeywords.length) return;
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,
+    XLSX.utils.aoa_to_sheet([['미매칭 키워드'], ...lastUnmatchedKeywords.map(k => [k])]),
+    '미매칭목록');
+  XLSX.writeFile(wb, `미매칭목록_${fmtDate()}.xlsx`);
+}
+
+function showLoading(v) { document.getElementById('loading').classList.toggle('active', v); }
+function showError(msg) { const el = document.getElementById('errorMsg'); el.textContent = msg; el.classList.add('active'); }
+function hideError() { document.getElementById('errorMsg').classList.remove('active'); }
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function fmtDate() {
+  const d = new Date();
+  return `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+}
+</script>
+</body>
+</html>
